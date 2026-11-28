@@ -1,11 +1,7 @@
-FROM mysql:8.0
+FROM flyway/flyway:13.13.0
 
-# Копируем скрипты инициализации
-COPY scripts/ /docker-entrypoint-initdb.d/
-RUN chmod -R 755 /docker-entrypoint-initdb.d/
+COPY migrations /flyway/sql
+COPY seeds /flyway/seeds
+COPY flyway.conf /flyway/conf/flyway.conf
 
-# Настройки для ускорения инициализации
-ENV MYSQL_ROOT_PASSWORD=root_temp_password
-ENV MYSQL_INITDB_SKIP_TZINFO=1
-
-CMD ["sh", "./docker-entrypoint-initdb.d/init.sh"]
+CMD ["-locations=filesystem:/flyway/sql", "-locations=filesystem:/flyway/seeds", "migrate"]
