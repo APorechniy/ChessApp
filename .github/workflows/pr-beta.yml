@@ -157,7 +157,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./db/Dockerfile
+          file: ./apps/database/Dockerfile
           push: true
           tags: |
             ghcr.io/aporechniy/chessappdatabase:${{ steps.version.outputs.current-version }}-beta-${{ steps.get_commit_id.outputs.commit-id }}

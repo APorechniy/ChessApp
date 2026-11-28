@@ -20,8 +20,8 @@ jobs:
       frontend_version: ${{ steps.detect.outputs.frontend_version }}
       backend_bumped: ${{ steps.detect.outputs.backend_bumped }}
       backend_version: ${{ steps.detect.outputs.backend_version }}
-      database_bumped: ${{ steps.detect.outputs.db_bumped }}
-      database_version: ${{ steps.detect.outputs.db_version }}
+      database_bumped: ${{ steps.detect.outputs.database_bumped }}
+      database_version: ${{ steps.detect.outputs.database_version }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
