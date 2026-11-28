@@ -12,6 +12,7 @@ COPY .yarn ./.yarn
 COPY package.json yarn.lock ./
 COPY apps/backend/package.json ./apps/backend/
 COPY apps/frontend/package.json ./apps/frontend/
+COPY apps/database/package.json ./apps/database/
 
 # Устанавливаем зависимости с проверкой lockfile
 RUN yarn install --immutable
