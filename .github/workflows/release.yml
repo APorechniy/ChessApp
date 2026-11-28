@@ -20,11 +20,13 @@ jobs:
       frontend_version: ${{ steps.detect.outputs.frontend_version }}
       backend_bumped: ${{ steps.detect.outputs.backend_bumped }}
       backend_version: ${{ steps.detect.outputs.backend_version }}
+      database_bumped: ${{ steps.detect.outputs.db_bumped }}
+      database_version: ${{ steps.detect.outputs.db_version }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2 # Нужно минимум 2 коммита, чтобы сравнить версии
+          fetch-depth: 2
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -64,6 +66,15 @@ jobs:
             echo "backend_version=$CURR_BE" >> $GITHUB_OUTPUT
           fi
 
+          # Проверяем Database
+          PREV_DB=$(git show HEAD~1:apps/database/package.json 2>/dev/null | jq -r '.version // empty')
+          CURR_DB=$(jq -r '.version' apps/database/package.json)
+          if [ -n "$PREV_DB" ] && [ "$PREV_DB" != "$CURR_DB" ]; then
+            echo "🚀 Database версия изменилась: $PREV_DB -> $CURR_DB"
+            echo "database_bumped=true" >> $GITHUB_OUTPUT
+            echo "database_version=$CURR_DB" >> $GITHUB_OUTPUT
+          fi
+
       - name: Create Git Tags & GitHub Releases
         if: steps.detect.outputs.frontend_bumped == 'true' || steps.detect.outputs.backend_bumped == 'true'
         env:
@@ -75,6 +86,10 @@ jobs:
 
           if [ "${{ steps.detect.outputs.backend_bumped }}" = "true" ]; then
             node scripts/create-release.mjs backend
+          fi
+
+          if [ "${{ steps.detect.outputs.database_bumped }}" = "true" ]; then
+            node scripts/create-release.mjs database
           fi
 
   build-frontend:
@@ -126,3 +141,28 @@ jobs:
           tags: |
             ghcr.io/aporechniy/chessappbackend:${{ needs.release.outputs.backend_version }}
             ghcr.io/aporechniy/chessappbackend:latest
+
+  build-database:
+    needs: release
+    if: needs.release.outputs.database_bumped == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push DB
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./apps/database/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/aporechniy/chessappdatabase:${{ needs.release.outputs.database_version }}
+            ghcr.io/aporechniy/chessappdatabase:latest

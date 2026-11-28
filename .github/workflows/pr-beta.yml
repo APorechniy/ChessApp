@@ -18,6 +18,7 @@ jobs:
     outputs:
       frontend: ${{ steps.filter.outputs.frontend }}
       backend: ${{ steps.filter.outputs.backend }}
+      database: ${{ steps.filter.outputs.database }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -30,6 +31,8 @@ jobs:
               - 'apps/frontend/**'
             backend:
               - 'apps/backend/**'
+            database:
+              - 'apps/database/**'
 
   build-frontend-beta:
     needs: changes-detector
@@ -115,6 +118,54 @@ jobs:
         run: |
           COMMENT=$(cat <<EOF
           ## 🔍 Backend: Результаты проверки
+
+          **Статус:** ✅ Успешно
+          **Сборка:** ${{ steps.version.outputs.current-version }}-beta-${{ steps.get_commit_id.outputs.commit-id }}
+
+          ---
+          *Автоматическое сообщение от GitHub Actions*
+          EOF
+          )
+          gh pr comment ${{ github.event.pull_request.number }} --body "$COMMENT" --repo ${{ github.repository }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-database-beta:
+    needs: changes-detector
+    if: needs.changes-detector.outputs.database == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract version from package.json
+        id: version
+        run: echo "current-version=$(jq -r '.version' apps/database/package.json)" >> $GITHUB_OUTPUT
+
+      - name: Get commit ID
+        id: get_commit_id
+        run: echo "commit-id=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+
+      - name: Build and push DB Beta
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./db/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/aporechniy/chessappdatabase:${{ steps.version.outputs.current-version }}-beta-${{ steps.get_commit_id.outputs.commit-id }}
+
+      - name: Add comment to PR
+        run: |
+          COMMENT=$(cat <<EOF
+          ## 🔍 Database: Результаты проверки
 
           **Статус:** ✅ Успешно
           **Сборка:** ${{ steps.version.outputs.current-version }}-beta-${{ steps.get_commit_id.outputs.commit-id }}
