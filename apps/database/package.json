@@ -1,7 +1,6 @@
 {
     "name": "@app/database",
     "version": "1.1.0",
-    "private": true,
     "description": "Database migrations and seeds (Flyway)",
     "scripts": {
         "flyway:info": "flyway -configFiles=flyway.conf info",

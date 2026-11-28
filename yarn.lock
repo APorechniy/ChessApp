@@ -9,7 +9,6 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@app/backend@workspace:apps/backend"
   dependencies:
-    "@app/database": "workspace:^"
     "@babel/core": "npm:^7.23.9"
     "@babel/preset-env": "npm:^7.23.9"
     "@google/genai": "npm:^2.10.0"
@@ -62,7 +61,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@app/database@workspace:^, @app/database@workspace:apps/database":
+"@app/database@workspace:apps/database":
   version: 0.0.0-use.local
   resolution: "@app/database@workspace:apps/database"
   languageName: unknown
