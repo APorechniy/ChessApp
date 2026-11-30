@@ -1,5 +1,11 @@
 # @app/backend
 
+## 1.1.1
+
+### Patch Changes
+
+- 13d856d: Выполнен переход на Flyway
+
 ## 1.0.4
 
 ### Patch Changes
