@@ -10,6 +10,7 @@ COPY .yarn ./.yarn
 COPY package.json yarn.lock ./
 COPY apps/frontend/package.json ./apps/frontend/
 COPY apps/backend/package.json ./apps/backend/
+COPY apps/database/package.json ./apps/database/
 RUN yarn install --immutable
 
 COPY apps/frontend ./apps/frontend

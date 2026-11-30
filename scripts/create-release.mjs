@@ -2,10 +2,10 @@
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 
-const target = process.argv[2]; // 'frontend' или 'backend'
+const target = process.argv[2]; // 'frontend', 'backend' или 'database
 
-if (!target || !['frontend', 'backend'].includes(target)) {
-    console.error('Укажите цель: node scripts/create-release.mjs frontend|backend');
+if (!target || !['frontend', 'backend', 'database'].includes(target)) {
+    console.error('Укажите цель: node scripts/create-release.mjs frontend|backend|database');
     process.exit(1);
 }
 
