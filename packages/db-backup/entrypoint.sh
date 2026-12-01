@@ -1,13 +1,11 @@
 #!/bin/sh
 set -eu
 
-# --- обязательные ---
 : "${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}"
 : "${S3_SECRET_KEY:?S3_SECRET_KEY is required}"
 : "${S3_BUCKET:?S3_BUCKET is required}"
 : "${DB_NAME:?DB_NAME is required}"
 
-# --- дефолты ---
 RCLONE_REMOTE="${RCLONE_REMOTE:-ru-3}"
 S3_REGION="${S3_REGION:-ru-3}"
 S3_ENDPOINT="${S3_ENDPOINT:-s3.ru-3.storage.selcloud.ru}"
@@ -15,18 +13,17 @@ S3_ENDPOINT="${S3_ENDPOINT:-s3.ru-3.storage.selcloud.ru}"
 MYSQL_HOST="${MYSQL_HOST:-db}"
 MYSQL_PORT="${MYSQL_PORT:-3306}"
 RETENTION_DAYS="${RETENTION_DAYS:-30}"
-BACKUP_CRON="${BACKUP_CRON:-0 0 * * *}"
+BACKUP_TIME="${BACKUP_TIME:-00:00}"          # HH:MM, локальное время (TZ)
 BACKUP_PREFIX="${BACKUP_PREFIX:-daily}"
 S3_STORAGE_CLASS="${S3_STORAGE_CLASS:-ICE}"
 TZ="${TZ:-Europe/Moscow}"
 
-# --- TZ ---
 mkdir -p /backup /var/log
 ln -sf "/usr/share/zoneinfo/${TZ}" /etc/localtime
 echo "$TZ" > /etc/timezone
 export TZ
 
-# --- rclone config туда, где rclone ищет по умолчанию ---
+# --- rclone config ---
 RCLONE_CONFIG_DIR="/root/.config/rclone"
 RCLONE_CONFIG_FILE="${RCLONE_CONFIG_DIR}/rclone.conf"
 mkdir -p "$RCLONE_CONFIG_DIR"
@@ -44,20 +41,18 @@ EOF
 chmod 600 "$RCLONE_CONFIG_FILE"
 export RCLONE_CONFIG="$RCLONE_CONFIG_FILE"
 
-# --- проверка авторизации и бакета ---
 if rclone lsd "${RCLONE_REMOTE}:" >/dev/null 2>&1; then
   echo "==> rclone auth OK for remote '${RCLONE_REMOTE}'"
 else
   echo "WARN: rclone cannot list remote '${RCLONE_REMOTE}' — check keys/endpoint"
 fi
-
 if rclone mkdir "${RCLONE_REMOTE}:${S3_BUCKET}" 2>/dev/null; then
   echo "==> bucket '${S3_BUCKET}' ready"
 else
-  echo "WARN: rclone mkdir failed for '${S3_BUCKET}' (may already exist or perms issue)"
+  echo "WARN: rclone mkdir failed for '${S3_BUCKET}'"
 fi
 
-# --- env-файл для backup.sh ---
+# --- env для backup.sh ---
 cat > /etc/backup.env <<EOF
 export MYSQL_HOST='${MYSQL_HOST}'
 export MYSQL_PORT='${MYSQL_PORT}'
@@ -74,32 +69,40 @@ export TZ='${TZ}'
 EOF
 chmod 600 /etc/backup.env
 
-# --- crontab в spool (dcron читает именно отсюда) ---
-# SHELL и PATH обязательны: dcron запускает команду через fork/exec,
-# без PATH он не найдёт sh/backup.sh -> "setpgid/fork: No such file or directory"
-CRONTAB_FILE="/var/spool/cron/crontabs/root"
-mkdir -p "$(dirname "$CRONTAB_FILE")"
-cat > "$CRONTAB_FILE" <<EOF
-SHELL=/bin/sh
-PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-${BACKUP_CRON} . /etc/backup.env && /usr/local/bin/backup.sh >> /var/log/backup.log 2>&1
-EOF
-
-# dcron требует, чтобы crontab принадлежал root и был 600
-chown root:root "$CRONTAB_FILE"
-chmod 600 "$CRONTAB_FILE"
-
-# права на spool и лог
-chown -R root:root /var/spool/cron
-chmod 700 /var/spool/cron/crontabs
-chmod 600 /var/log/backup.log
+# --- валидация BACKUP_TIME ---
+case "$BACKUP_TIME" in
+  [0-2][0-9]:[0-5][0-9]) ;;
+  *) echo "ERROR: BACKUP_TIME must be HH:MM, got '${BACKUP_TIME}'"; exit 1 ;;
+esac
+HH="${BACKUP_TIME%:*}"
+MM="${BACKUP_TIME#*:}"
+HH=$((10#$HH))
+MM=$((10#$MM))
 
 echo "==> remote=${RCLONE_REMOTE} region=${S3_REGION} endpoint=${S3_ENDPOINT}"
-echo "==> bucket=${S3_BUCKET} db=${DB_NAME} prefix=${BACKUP_PREFIX} retention=${RETENTION_DAYS}d cron=${BACKUP_CRON}"
-echo "==> rclone config: ${RCLONE_CONFIG_FILE}"
-echo "==> crontab (${CRONTAB_FILE}):"
-cat "$CRONTAB_FILE"
-ls -l "$CRONTAB_FILE"
+echo "==> bucket=${S3_BUCKET} db=${DB_NAME} prefix=${BACKUP_PREFIX} retention=${RETENTION_DAYS}d"
+echo "==> schedule: daily at $(printf '%02d:%02d' "$HH" "$MM") ${TZ}"
 
-echo "==> starting crond (foreground)"
-exec crond -f -l 8 -L /dev/stderr
+secs_until_next_run() {
+  now_h=$(date +%H); now_m=$(date +%M); now_s=$(date +%S)
+  now_h=$((10#$now_h)); now_m=$((10#$now_m)); now_s=$((10#$now_s))
+  now_total=$((now_h * 3600 + now_m * 60 + now_s))
+  target_total=$((HH * 3600 + MM * 60))
+  if [ "$target_total" -le "$now_total" ]; then
+    target_total=$((target_total + 86400))
+  fi
+  echo $((target_total - now_total))
+}
+
+echo "==> backup loop started"
+while true; do
+  SLEEP=$(secs_until_next_run)
+  echo "[$(date -Iseconds)] next run in ${SLEEP}s ($(date -d "@$(( $(date +%s) + SLEEP ))" '+%Y-%m-%d %H:%M:%S %Z'))"
+  sleep "$SLEEP"
+  echo "[$(date -Iseconds)] running backup.sh"
+  if /usr/local/bin/backup.sh >> /var/log/backup.log 2>&1; then
+    echo "[$(date -Iseconds)] backup OK"
+  else
+    echo "[$(date -Iseconds)] backup FAILED (see /var/log/backup.log)"
+  fi
+done

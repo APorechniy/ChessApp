@@ -7,12 +7,9 @@ RUN apk add --no-cache \
     gzip \
     ca-certificates \
     bash \
-    dcron \
     && rm -rf /var/cache/apk/*
 
-RUN mkdir -p /var/spool/cron/crontabs /var/log \
-    && touch /var/log/backup.log \
-    && chmod 600 /var/log/backup.log
+RUN mkdir -p /var/log && touch /var/log/backup.log && chmod 600 /var/log/backup.log
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY backup.sh    /usr/local/bin/backup.sh
