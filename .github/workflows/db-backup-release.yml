@@ -42,8 +42,8 @@ jobs:
 
             - uses: docker/build-push-action@v6
               with:
-                  context: apps/db-backup
-                  file: apps/db-backup/Dockerfile
+                  context: packages/db-backup
+                  file: packages/db-backup/Dockerfile
                   platforms: linux/amd64,linux/arm64
                   push: true
                   tags: |
