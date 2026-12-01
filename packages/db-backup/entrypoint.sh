@@ -1,11 +1,13 @@
 #!/bin/sh
 set -eu
 
+# --- обязательные ---
 : "${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}"
 : "${S3_SECRET_KEY:?S3_SECRET_KEY is required}"
 : "${S3_BUCKET:?S3_BUCKET is required}"
 : "${DB_NAME:?DB_NAME is required}"
 
+# --- дефолты ---
 RCLONE_REMOTE="${RCLONE_REMOTE:-ru-3}"
 S3_REGION="${S3_REGION:-ru-3}"
 S3_ENDPOINT="${S3_ENDPOINT:-s3.ru-3.storage.selcloud.ru}"
@@ -20,10 +22,10 @@ TZ="${TZ:-Europe/Moscow}"
 
 # --- TZ ---
 mkdir -p /config/rclone /backup /var/log
-ln -sf /usr/share/zoneinfo/$TZ /etc/localtime
+ln -sf "/usr/share/zoneinfo/${TZ}" /etc/localtime
 echo "$TZ" > /etc/timezone
 
-# --- rclone config: пишем ТУДА, ГДЕ rclone его ищет ---
+# --- rclone config: пишем туда, где rclone ищет по умолчанию ---
 RCLONE_CONFIG_DIR="/root/.config/rclone"
 RCLONE_CONFIG_FILE="${RCLONE_CONFIG_DIR}/rclone.conf"
 mkdir -p "$RCLONE_CONFIG_DIR"
@@ -40,20 +42,23 @@ acl = private
 EOF
 chmod 600 "$RCLONE_CONFIG_FILE"
 
-# Явно говорим rclone, где конфиг — на случай нестандартного $HOME
+# Явно указываем rclone, где конфиг (страховка от нестандартного $HOME)
 export RCLONE_CONFIG="$RCLONE_CONFIG_FILE"
 
-# --- проверка/создание бакета (теперь конфиг виден) ---
+# --- проверка авторизации и создание бакета ---
 if rclone lsd "${RCLONE_REMOTE}:" >/dev/null 2>&1; then
   echo "==> rclone auth OK for remote '${RCLONE_REMOTE}'"
 else
-  echo "WARN: rclone cannot list remote '${RCLONE_REMOTE}', check keys/endpoint"
+  echo "WARN: rclone cannot list remote '${RCLONE_REMOTE}' — check keys/endpoint"
 fi
-rclone mkdir "${RCLONE_REMOTE}:${S3_BUCKET}" \
-  && echo "==> bucket '${S3_BUCKET}' ready" \
-  || echo "WARN: rclone mkdir failed (bucket may already exist or perms issue)"
 
-# --- env для backup.sh ---
+if rclone mkdir "${RCLONE_REMOTE}:${S3_BUCKET}" 2>/dev/null; then
+  echo "==> bucket '${S3_BUCKET}' ready"
+else
+  echo "WARN: rclone mkdir failed for '${S3_BUCKET}' (may already exist or perms issue)"
+fi
+
+# --- env-файл для backup.sh ---
 cat > /etc/backup.env <<EOF
 export MYSQL_HOST='${MYSQL_HOST}'
 export MYSQL_PORT='${MYSQL_PORT}'
@@ -71,10 +76,19 @@ EOF
 chmod 600 /etc/backup.env
 
 # --- crontab для supercronic ---
-echo "${BACKUP_CRON} . /etc/backup.env && /usr/local/bin/backup.sh >> /var/log/backup.log 2>&1" > /etc/crontab.supercronic
+# SHELL и PATH обязательны: supercronic запускает команду через fork/exec,
+# и без PATH он не найдёт sh/backup.sh -> "Failed to fork exec: no such file or directory"
+cat > /etc/crontab.supercronic <<EOF
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+${BACKUP_CRON} . /etc/backup.env && /usr/local/bin/backup.sh >> /var/log/backup.log 2>&1
+EOF
 
 echo "==> remote=${RCLONE_REMOTE} region=${S3_REGION} endpoint=${S3_ENDPOINT}"
 echo "==> bucket=${S3_BUCKET} db=${DB_NAME} prefix=${BACKUP_PREFIX} retention=${RETENTION_DAYS}d cron=${BACKUP_CRON}"
 echo "==> rclone config: ${RCLONE_CONFIG_FILE}"
+echo "==> crontab:"
+cat /etc/crontab.supercronic
 
+echo "==> starting supercronic"
 exec supercronic -passthrough-logs /etc/crontab.supercronic
