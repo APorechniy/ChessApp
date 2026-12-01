@@ -86,9 +86,8 @@ echo "==> remote=${RCLONE_REMOTE} region=${S3_REGION} endpoint=${S3_ENDPOINT}"
 echo "==> bucket=${S3_BUCKET} db=${DB_NAME} prefix=${BACKUP_PREFIX} retention=${RETENTION_DAYS}d"
 echo "==> schedule: daily at $(printf '%02d:%02d' "$HH" "$MM") ${TZ}"
 echo "==> initial_dump=${INITIAL_DUMP}"
-echo "==> mysqldump: $(mysqldump --version 2>&1 || true)"
+echo "==> mariadb-dump: $(mariadb-dump --version 2>&1 || true)"
 
-# --- разовый бэкап при старте, если INITIAL_DUMP=1 ---
 if [ "$INITIAL_DUMP" = "1" ]; then
   echo "[$(date -Iseconds)] INITIAL_DUMP=1: running backup now (before schedule)"
   if /usr/local/bin/backup.sh >> /var/log/backup.log 2>&1; then

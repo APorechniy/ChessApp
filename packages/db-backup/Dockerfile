@@ -1,12 +1,12 @@
-FROM mysql:8.0
+FROM alpine:3.20
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
+RUN apk add --no-cache \
+    mariadb-client \
     rclone \
     tzdata \
     gzip \
     ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/cache/apk/*
 
 RUN mkdir -p /var/log && touch /var/log/backup.log && chmod 600 /var/log/backup.log
 
