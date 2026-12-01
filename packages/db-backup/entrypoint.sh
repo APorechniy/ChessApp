@@ -18,11 +18,17 @@ BACKUP_PREFIX="${BACKUP_PREFIX:-daily}"
 S3_STORAGE_CLASS="${S3_STORAGE_CLASS:-ICE}"
 TZ="${TZ:-Europe/Moscow}"
 
+# --- TZ ---
 mkdir -p /config/rclone /backup /var/log
 ln -sf /usr/share/zoneinfo/$TZ /etc/localtime
 echo "$TZ" > /etc/timezone
 
-cat > /config/rclone/rclone.conf <<EOF
+# --- rclone config: пишем ТУДА, ГДЕ rclone его ищет ---
+RCLONE_CONFIG_DIR="/root/.config/rclone"
+RCLONE_CONFIG_FILE="${RCLONE_CONFIG_DIR}/rclone.conf"
+mkdir -p "$RCLONE_CONFIG_DIR"
+
+cat > "$RCLONE_CONFIG_FILE" <<EOF
 [${RCLONE_REMOTE}]
 type = s3
 provider = Other
@@ -32,10 +38,22 @@ region = ${S3_REGION}
 endpoint = https://${S3_ENDPOINT}
 acl = private
 EOF
-chmod 600 /config/rclone/rclone.conf
+chmod 600 "$RCLONE_CONFIG_FILE"
 
-rclone mkdir "${RCLONE_REMOTE}:${S3_BUCKET}" || true
+# Явно говорим rclone, где конфиг — на случай нестандартного $HOME
+export RCLONE_CONFIG="$RCLONE_CONFIG_FILE"
 
+# --- проверка/создание бакета (теперь конфиг виден) ---
+if rclone lsd "${RCLONE_REMOTE}:" >/dev/null 2>&1; then
+  echo "==> rclone auth OK for remote '${RCLONE_REMOTE}'"
+else
+  echo "WARN: rclone cannot list remote '${RCLONE_REMOTE}', check keys/endpoint"
+fi
+rclone mkdir "${RCLONE_REMOTE}:${S3_BUCKET}" \
+  && echo "==> bucket '${S3_BUCKET}' ready" \
+  || echo "WARN: rclone mkdir failed (bucket may already exist or perms issue)"
+
+# --- env для backup.sh ---
 cat > /etc/backup.env <<EOF
 export MYSQL_HOST='${MYSQL_HOST}'
 export MYSQL_PORT='${MYSQL_PORT}'
@@ -44,6 +62,7 @@ export MYSQL_PASSWORD='${MYSQL_PASSWORD:-${MYSQL_ROOT_PASSWORD:-}}'
 export DB_NAME='${DB_NAME}'
 export S3_BUCKET='${S3_BUCKET}'
 export RCLONE_REMOTE='${RCLONE_REMOTE}'
+export RCLONE_CONFIG='${RCLONE_CONFIG_FILE}'
 export BACKUP_PREFIX='${BACKUP_PREFIX}'
 export RETENTION_DAYS='${RETENTION_DAYS}'
 export S3_STORAGE_CLASS='${S3_STORAGE_CLASS}'
@@ -51,9 +70,11 @@ export TZ='${TZ}'
 EOF
 chmod 600 /etc/backup.env
 
-echo "${BACKUP_CRON} . /etc/backup.env && /usr/local/bin/backup.sh >> /var/log/backup.log 2>&1" > /etc/crontabs/root
+# --- crontab для supercronic ---
+echo "${BACKUP_CRON} . /etc/backup.env && /usr/local/bin/backup.sh >> /var/log/backup.log 2>&1" > /etc/crontab.supercronic
 
 echo "==> remote=${RCLONE_REMOTE} region=${S3_REGION} endpoint=${S3_ENDPOINT}"
 echo "==> bucket=${S3_BUCKET} db=${DB_NAME} prefix=${BACKUP_PREFIX} retention=${RETENTION_DAYS}d cron=${BACKUP_CRON}"
+echo "==> rclone config: ${RCLONE_CONFIG_FILE}"
 
-exec crond -f -l 2
+exec supercronic -passthrough-logs /etc/crontab.supercronic
