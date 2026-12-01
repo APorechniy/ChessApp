@@ -11,6 +11,7 @@ echo "[$(date -Iseconds)] start dump ${NAME}"
 mysqldump \
   -h "$MYSQL_HOST" -P "$MYSQL_PORT" \
   -u "$MYSQL_USER" -p"$MYSQL_PASSWORD" \
+  --ssl-mode=DISABLED \
   --single-transaction --quick --routines --triggers --events \
   "$DB_NAME" | gzip > "$OUT"
 

@@ -1,13 +1,12 @@
-FROM alpine:3.24.4
+FROM mysql:8.0
 
-RUN apk add --no-cache \
-    mysql-client \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
     rclone \
     tzdata \
     gzip \
     ca-certificates \
-    bash \
-    && rm -rf /var/cache/apk/*
+    && rm -rf /var/lib/apt/lists/*
 
 RUN mkdir -p /var/log && touch /var/log/backup.log && chmod 600 /var/log/backup.log
 

@@ -13,17 +13,22 @@ S3_ENDPOINT="${S3_ENDPOINT:-s3.ru-3.storage.selcloud.ru}"
 MYSQL_HOST="${MYSQL_HOST:-db}"
 MYSQL_PORT="${MYSQL_PORT:-3306}"
 RETENTION_DAYS="${RETENTION_DAYS:-30}"
-BACKUP_TIME="${BACKUP_TIME:-00:00}"          # HH:MM, локальное время (TZ)
+BACKUP_TIME="${BACKUP_TIME:-00:00}"
 BACKUP_PREFIX="${BACKUP_PREFIX:-daily}"
 S3_STORAGE_CLASS="${S3_STORAGE_CLASS:-ICE}"
+INITIAL_DUMP="${INITIAL_DUMP:-0}"
 TZ="${TZ:-Europe/Moscow}"
+
+case "$INITIAL_DUMP" in
+  0|1) ;;
+  *) echo "ERROR: INITIAL_DUMP must be 0 or 1, got '${INITIAL_DUMP}'"; exit 1 ;;
+esac
 
 mkdir -p /backup /var/log
 ln -sf "/usr/share/zoneinfo/${TZ}" /etc/localtime
 echo "$TZ" > /etc/timezone
 export TZ
 
-# --- rclone config ---
 RCLONE_CONFIG_DIR="/root/.config/rclone"
 RCLONE_CONFIG_FILE="${RCLONE_CONFIG_DIR}/rclone.conf"
 mkdir -p "$RCLONE_CONFIG_DIR"
@@ -52,7 +57,6 @@ else
   echo "WARN: rclone mkdir failed for '${S3_BUCKET}'"
 fi
 
-# --- env для backup.sh ---
 cat > /etc/backup.env <<EOF
 export MYSQL_HOST='${MYSQL_HOST}'
 export MYSQL_PORT='${MYSQL_PORT}'
@@ -69,7 +73,6 @@ export TZ='${TZ}'
 EOF
 chmod 600 /etc/backup.env
 
-# --- валидация BACKUP_TIME ---
 case "$BACKUP_TIME" in
   [0-2][0-9]:[0-5][0-9]) ;;
   *) echo "ERROR: BACKUP_TIME must be HH:MM, got '${BACKUP_TIME}'"; exit 1 ;;
@@ -82,6 +85,20 @@ MM=$((10#$MM))
 echo "==> remote=${RCLONE_REMOTE} region=${S3_REGION} endpoint=${S3_ENDPOINT}"
 echo "==> bucket=${S3_BUCKET} db=${DB_NAME} prefix=${BACKUP_PREFIX} retention=${RETENTION_DAYS}d"
 echo "==> schedule: daily at $(printf '%02d:%02d' "$HH" "$MM") ${TZ}"
+echo "==> initial_dump=${INITIAL_DUMP}"
+echo "==> mysqldump: $(mysqldump --version 2>&1 || true)"
+
+# --- разовый бэкап при старте, если INITIAL_DUMP=1 ---
+if [ "$INITIAL_DUMP" = "1" ]; then
+  echo "[$(date -Iseconds)] INITIAL_DUMP=1: running backup now (before schedule)"
+  if /usr/local/bin/backup.sh >> /var/log/backup.log 2>&1; then
+    echo "[$(date -Iseconds)] initial backup OK"
+  else
+    echo "[$(date -Iseconds)] initial backup FAILED (see /var/log/backup.log) — continuing to schedule"
+  fi
+else
+  echo "[$(date -Iseconds)] INITIAL_DUMP=0: skip initial backup, waiting for schedule"
+fi
 
 secs_until_next_run() {
   now_h=$(date +%H); now_m=$(date +%M); now_s=$(date +%S)
