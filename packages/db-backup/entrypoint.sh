@@ -15,17 +15,18 @@ S3_ENDPOINT="${S3_ENDPOINT:-s3.ru-3.storage.selcloud.ru}"
 MYSQL_HOST="${MYSQL_HOST:-db}"
 MYSQL_PORT="${MYSQL_PORT:-3306}"
 RETENTION_DAYS="${RETENTION_DAYS:-30}"
-BACKUP_CRON="${BACKUP_CRON:-0 3 * * *}"
+BACKUP_CRON="${BACKUP_CRON:-0 0 * * *}"
 BACKUP_PREFIX="${BACKUP_PREFIX:-daily}"
 S3_STORAGE_CLASS="${S3_STORAGE_CLASS:-ICE}"
 TZ="${TZ:-Europe/Moscow}"
 
 # --- TZ ---
-mkdir -p /config/rclone /backup /var/log
+mkdir -p /backup /var/log
 ln -sf "/usr/share/zoneinfo/${TZ}" /etc/localtime
 echo "$TZ" > /etc/timezone
+export TZ
 
-# --- rclone config: пишем туда, где rclone ищет по умолчанию ---
+# --- rclone config туда, где rclone ищет по умолчанию ---
 RCLONE_CONFIG_DIR="/root/.config/rclone"
 RCLONE_CONFIG_FILE="${RCLONE_CONFIG_DIR}/rclone.conf"
 mkdir -p "$RCLONE_CONFIG_DIR"
@@ -41,11 +42,9 @@ endpoint = https://${S3_ENDPOINT}
 acl = private
 EOF
 chmod 600 "$RCLONE_CONFIG_FILE"
-
-# Явно указываем rclone, где конфиг (страховка от нестандартного $HOME)
 export RCLONE_CONFIG="$RCLONE_CONFIG_FILE"
 
-# --- проверка авторизации и создание бакета ---
+# --- проверка авторизации и бакета ---
 if rclone lsd "${RCLONE_REMOTE}:" >/dev/null 2>&1; then
   echo "==> rclone auth OK for remote '${RCLONE_REMOTE}'"
 else
@@ -75,20 +74,32 @@ export TZ='${TZ}'
 EOF
 chmod 600 /etc/backup.env
 
-# --- crontab для supercronic ---
-# SHELL и PATH обязательны: supercronic запускает команду через fork/exec,
-# и без PATH он не найдёт sh/backup.sh -> "Failed to fork exec: no such file or directory"
-cat > /etc/crontab.supercronic <<EOF
+# --- crontab в spool (dcron читает именно отсюда) ---
+# SHELL и PATH обязательны: dcron запускает команду через fork/exec,
+# без PATH он не найдёт sh/backup.sh -> "setpgid/fork: No such file or directory"
+CRONTAB_FILE="/var/spool/cron/crontabs/root"
+mkdir -p "$(dirname "$CRONTAB_FILE")"
+cat > "$CRONTAB_FILE" <<EOF
 SHELL=/bin/sh
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ${BACKUP_CRON} . /etc/backup.env && /usr/local/bin/backup.sh >> /var/log/backup.log 2>&1
 EOF
 
+# dcron требует, чтобы crontab принадлежал root и был 600
+chown root:root "$CRONTAB_FILE"
+chmod 600 "$CRONTAB_FILE"
+
+# права на spool и лог
+chown -R root:root /var/spool/cron
+chmod 700 /var/spool/cron/crontabs
+chmod 600 /var/log/backup.log
+
 echo "==> remote=${RCLONE_REMOTE} region=${S3_REGION} endpoint=${S3_ENDPOINT}"
 echo "==> bucket=${S3_BUCKET} db=${DB_NAME} prefix=${BACKUP_PREFIX} retention=${RETENTION_DAYS}d cron=${BACKUP_CRON}"
 echo "==> rclone config: ${RCLONE_CONFIG_FILE}"
-echo "==> crontab:"
-cat /etc/crontab.supercronic
+echo "==> crontab (${CRONTAB_FILE}):"
+cat "$CRONTAB_FILE"
+ls -l "$CRONTAB_FILE"
 
-echo "==> starting supercronic"
-exec supercronic -passthrough-logs /etc/crontab.supercronic
+echo "==> starting crond (foreground)"
+exec crond -f -l 8 -L /dev/stderr
