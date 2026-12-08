@@ -31,7 +31,7 @@ export const CARDS = [
         description: 'Генерация отчетов по ученикам и тренерам',
         id: 4,
         link: '/reports',
-        accessedRoles: ['admin', 'coach'],
+        accessedRoles: ['admin', 'coach', 'student'],
         image: "images/Reports.png",
         dataTestId: "reports-card",
     },

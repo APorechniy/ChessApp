@@ -51,7 +51,11 @@ const Dashboard = withAuth(() => {
                     &&
                     <PaymentsHistoryWidget />
                 }
-                <UnclosedAttendancesWidget />
+                {
+                    Boolean(currentUser && (currentUser?.role === "admin" || currentUser?.role === "coach"))
+                    &&
+                    <UnclosedAttendancesWidget />
+                }
             </div>
         </PageWrapper>
     )

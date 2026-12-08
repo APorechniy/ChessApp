@@ -43,7 +43,7 @@ export const SIDEBAR_ITEMS = [
         id: 5,
         link: '/reports',
         workInProgress: false,
-        accessedRoles: ['admin', 'coach']
+        accessedRoles: ['admin', 'coach', 'student']
     },
     {
         name: 'Темы обучения',
