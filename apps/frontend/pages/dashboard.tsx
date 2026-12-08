@@ -42,14 +42,16 @@ const Dashboard = withAuth(() => {
             <div style={{ width: "100%" }}>
                 {
                     Boolean(currentUser && currentUser?.role === "student")
-                        ?
-                        <StudentDataWidget />
-                        :
-                        <>
-                            <PaymentsHistoryWidget />
-                            <UnclosedAttendancesWidget />
-                        </>
+                    &&
+                    <StudentDataWidget />
+
                 }
+                {
+                    Boolean(currentUser && currentUser?.role === "admin")
+                    &&
+                    <PaymentsHistoryWidget />
+                }
+                <UnclosedAttendancesWidget />
             </div>
         </PageWrapper>
     )

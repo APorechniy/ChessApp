@@ -9,7 +9,7 @@ export const AppDataSource = new DataSource({
     host: env.MODE === "production" ? env.DATABASE_HOST : "localhost",
     port: env.MODE === "production" ? Number(env.DATABASE_PORT) : 3306,
     username: env.MODE === "production" ? env.DATABASE_USER : "root",
-    password: env.MODE === "production" ? env.DATABASE_PASSWORD : "***REMOVED***",
+    password: env.DATABASE_PASSWORD,
     database: env.MODE === "production" ? env.DATABASE_NAME : "chess",
     synchronize: false,
     logging: env.MODE === "production" ? ["error"] : true,

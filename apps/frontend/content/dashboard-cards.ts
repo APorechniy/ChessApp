@@ -20,7 +20,7 @@ export const CARDS = [
     {
         name: 'Темы для обучения',
         description: 'Создание, редактирование, просмотр текущих тем для обучения',
-        id: 4,
+        id: 3,
         link: '/learning-topics',
         workInProgress: false,
         image: "images/LearningTopics.png",
