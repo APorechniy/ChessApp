@@ -172,3 +172,23 @@ export const ReportBlock = styled.div`
         justify-content: flex-start;
     } 
 `
+
+export const SelfReportBlock = styled.div`
+    width: 100%;
+    height: 100%;
+    
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    border-radius: 1.5rem;
+
+    box-sizing: border-box;
+    padding: 1rem;
+
+    @media (max-width: 768px) {
+        height: auto;
+        min-height: 0;
+        justify-content: flex-start;
+    } 
+`
